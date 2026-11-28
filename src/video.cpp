@@ -473,13 +473,9 @@ namespace video {
   bool last_encoder_probe_supported_h264_10bit_444 = false;  ///< H.264 10-bit 4:4:4 support discovered for the selected encoder.
   bool last_encoder_probe_supported_h264_8bit_422 = false;  ///< H.264 8-bit 4:2:2 support discovered for the selected encoder.
   bool last_encoder_probe_supported_h264_10bit_422 = false;  ///< H.264 10-bit 4:2:2 support discovered for the selected encoder.
-#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-  static bool nvenc_direct_qualified = false;
-#endif
-
   bool nvenc_direct_supports_h264_444_8bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct_qualified && nvenc_direct.h264[encoder_t::PASSED] &&
+    return nvenc_direct.h264[encoder_t::PASSED] &&
            nvenc_direct.h264[encoder_t::YUV444];
 #else
     return false;
@@ -488,7 +484,7 @@ namespace video {
 
   bool nvenc_direct_supports_hevc_444_8bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct_qualified && nvenc_direct.hevc[encoder_t::PASSED] &&
+    return nvenc_direct.hevc[encoder_t::PASSED] &&
            nvenc_direct.hevc[encoder_t::YUV444];
 #else
     return false;
@@ -497,7 +493,7 @@ namespace video {
 
   bool nvenc_direct_supports_hevc_444_10bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct_qualified && nvenc_direct.hevc[encoder_t::PASSED] &&
+    return nvenc_direct.hevc[encoder_t::PASSED] &&
            nvenc_direct.hevc[encoder_t::TEN_BIT_YUV444];
 #else
     return false;
@@ -513,7 +509,8 @@ namespace video {
     }
     if (backend == "software-cuda"sv) {
       return software_cuda.h264[encoder_t::PASSED] &&
-             software_cuda.h264[encoder_t::YUV444];
+             (software_cuda.h264[encoder_t::YUV444] || software_cuda.h264[encoder_t::TEN_BIT_YUV444] ||
+              software_cuda.h264[encoder_t::YUV422] || software_cuda.h264[encoder_t::TEN_BIT_YUV422]);
     }
 #endif
     return false;
@@ -1843,6 +1840,8 @@ namespace video {
 
     BOOST_LOG(info) << "Trying encoder ["sv << encoder.name << ']';
     auto fg = util::fail_guard([&]() {
+      encoder.h264.capabilities.reset();
+      encoder.hevc.capabilities.reset();
       BOOST_LOG(info) << "Encoder ["sv << encoder.name << "] failed"sv;
     });
 
@@ -1871,7 +1870,6 @@ namespace video {
       return false;
     }
     if (!disp->is_codec_supported(encoder.h264.name, config_autoselect)) {
-      fg.disable();
       BOOST_LOG(info) << "Encoder ["sv << encoder.name << "] is not supported on this GPU"sv;
       return false;
     }
@@ -2068,11 +2066,13 @@ namespace video {
     // exact product backends independently instead of using Sunshine's
     // inherited global encoder selector or generic fallback order.
     const bool software_cuda_qualified =
-      validate_encoder(software_cuda, previous_encoder && previous_encoder != &software_cuda, false);
-    nvenc_direct_qualified =
-      validate_encoder(nvenc_direct, previous_encoder && previous_encoder != &nvenc_direct, true);
+      validate_encoder(software_cuda, previous_encoder && previous_encoder != &software_cuda, false) &&
+      encoder_backend_available("software-cuda"sv);
+    const bool nvenc_direct_qualified =
+      validate_encoder(nvenc_direct, previous_encoder && previous_encoder != &nvenc_direct, true) &&
+      encoder_backend_available("nvenc-direct"sv);
     if (!software_cuda_qualified && !nvenc_direct_qualified) {
-      BOOST_LOG(fatal) << "No exact PLANK encoder backend is available."sv;
+      BOOST_LOG(warning) << "No exact PLANK encoder backend is available."sv;
       return -1;
     }
     chosen_encoder = software_cuda_qualified ? &software_cuda : &nvenc_direct;

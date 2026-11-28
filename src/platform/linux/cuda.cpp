@@ -78,7 +78,7 @@ namespace cuda {
   }
 
   /**
-   * @brief Release a Core Foundation object when the wrapper is destroyed.
+   * @brief Release the loaded CUDA driver and its function table.
    *
    * @param cf Core Foundation object passed to the scoped releaser.
    */
@@ -93,15 +93,16 @@ namespace cuda {
 
   static cdf_t cdf;
 
-  inline static int check(CUresult result, const std::string_view &sv) {
+  inline static int check(CUresult result, const std::string_view &sv, const CudaFunctions *driver = cdf.get()) {
     if (result != CUDA_SUCCESS) {
-      const char *name;
-      const char *description;
+      const char *name = nullptr;
+      const char *description = nullptr;
 
-      cdf->cuGetErrorName(result, &name);
-      cdf->cuGetErrorString(result, &description);
+      driver->cuGetErrorName(result, &name);
+      driver->cuGetErrorString(result, &description);
 
-      BOOST_LOG(error) << sv << name << ':' << description;
+      BOOST_LOG(error) << sv << (name ? name : "CUDA error") << " (" << static_cast<int>(result) << "): "
+                       << (description ? description : "unknown");
       return -1;
     }
 
@@ -182,20 +183,28 @@ namespace cuda {
   };
 
   /**
-   * @brief Map CUDA graphics resources for use as an image.
+   * @brief Keep one successfully initialized driver table for the worker lifetime.
    *
    * @return 0 on success; nonzero or negative platform status on failure.
    */
   int init() {
-    auto status = cuda_load_functions(&cdf, nullptr);
+    static std::mutex init_mutex;
+    std::lock_guard lock {init_mutex};
+    if (cdf) {
+      return 0;
+    }
+    cdf_t driver;
+    auto status = cuda_load_functions(&driver, nullptr);
     if (status) {
       BOOST_LOG(error) << "Couldn't load cuda: "sv << status;
 
       return -1;
     }
 
-    CU_CHECK(cdf->cuInit(0), "Couldn't initialize cuda");
-
+    if (check(driver->cuInit(0), "Couldn't initialize cuda: "sv, driver.get())) {
+      return -1;
+    }
+    cdf = std::move(driver);
     return 0;
   }
 

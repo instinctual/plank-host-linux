@@ -1048,9 +1048,10 @@ namespace platf {
   }
 
   /**
-   * @brief Initialize the Linux high-precision timer file descriptor.
+   * @brief Rediscover the worker's capture sources before qualifying encoders.
    */
   std::unique_ptr<deinit_t> init() {
+    sources.reset();
     window_system = window_system_e::NONE;
 #if defined(SUNSHINE_BUILD_X11) || defined(SUNSHINE_BUILD_CUDA)
     if (std::string v; lizardbyte::common::get_env("DISPLAY", v)) {
