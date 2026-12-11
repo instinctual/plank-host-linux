@@ -1,14 +1,14 @@
 # PLANK Linux Host
 
+**PLANK development has moved.** The Rocky Linux Host is maintained in the
+[PLANK repository](https://github.com/instinctual/plank/tree/main/apps/host/linux).
+Open new issues and pull requests in [instinctual/plank](https://github.com/instinctual/plank).
+This repository preserves the original commits and release references.
+
 PLANK Linux Host makes a Linux workstation available to PLANK Clients on Ubuntu
 and macOS. It is designed for low-latency remote desktop and color-sensitive
 creative applications, including workstations used both at a physical desk and
 remotely.
-
-This repository contains the maintained Linux Host source, derived from
-Sunshine. The [main PLANK repository](https://github.com/instinctual/plank)
-provides its native transport, pinned dependencies, installation integration,
-releases and qualification tests.
 
 **The macOS Host is a separate native implementation in
 [`apps/host/macos/`](https://github.com/instinctual/plank/tree/main/apps/host/macos)
